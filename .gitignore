@@ -15,5 +15,5 @@ pubspec.lock
 # Note: prebuilt native binaries are intentionally tracked in git so consuming
 # Flutter apps automatically package them:
 #   - android/src/main/jniLibs/arm64-v8a/*.so
-#   - ios/Frameworks/*.xcframework
-#   - macos/Frameworks/*.xcframework
+#   - ios/flutter_pronunciada/Frameworks/*.xcframework
+#   - macos/flutter_pronunciada/Frameworks/*.xcframework

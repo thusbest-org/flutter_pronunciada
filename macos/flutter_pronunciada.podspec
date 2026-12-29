@@ -7,8 +7,8 @@ Pod::Spec.new do |s|
   s.license          = { :type => 'LicenseRef-MITNC-1.0', :file => '../LICENSE' }
   s.author           = { 'thusbest-org' => 'dev@thusbest.com' }
   s.source           = { :path => '.' }
-  s.source_files     = 'Classes/**/*'
-  s.vendored_frameworks = 'Frameworks/PronunciadaCApi.xcframework', 'Frameworks/onnxruntime.xcframework'
+  s.source_files     = 'flutter_pronunciada/Sources/flutter_pronunciada/**/*'
+  s.vendored_frameworks = 'flutter_pronunciada/Frameworks/PronunciadaCApi.xcframework', 'flutter_pronunciada/Frameworks/onnxruntime.xcframework'
   s.frameworks       = 'Accelerate'
   s.dependency 'FlutterMacOS'
   s.platform         = :osx, '12.0'

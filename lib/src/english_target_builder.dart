@@ -1,7 +1,35 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
+
+/// 在后台 Isolate 内同步读取并解析 gzip 音素词典，避免阻塞主线程起播。
+Map<String, List<Map<String, dynamic>>>? _decodeLexiconFileSync(String path) {
+  final file = File(path);
+  if (!file.existsSync()) return null;
+  final compressed = file.readAsBytesSync();
+  final decodedBytes = gzip.decode(compressed);
+  final raw = jsonDecode(utf8.decode(decodedBytes));
+  if (raw is! Map) return null;
+  final table = <String, List<Map<String, dynamic>>>{};
+  raw.forEach((k, v) {
+    if (k is String && v is List) {
+      final syls = <Map<String, dynamic>>[];
+      for (final item in v) {
+        if (item is Map<String, dynamic>) {
+          syls.add(item);
+        } else if (item is Map) {
+          syls.add(item.cast<String, dynamic>());
+        }
+      }
+      if (syls.isNotEmpty) {
+        table[k.toLowerCase()] = syls;
+      }
+    }
+  });
+  return table;
+}
 
 /// 可选的音标归一化回调（例如将旧式 Jones 音标转为现代英式 IPA）。
 typedef IpaNormalizer = String? Function(String spelling, String rawIpa);
@@ -51,24 +79,9 @@ class EnglishTargetBuilder {
   Future<void> _load(File lexiconFile) async {
     try {
       if (!await lexiconFile.exists()) return;
-      final compressed = await lexiconFile.readAsBytes();
-      final decodedBytes = gzip.decode(compressed);
-      final raw = jsonDecode(utf8.decode(decodedBytes));
-      if (raw is! Map) return;
-      final table = <String, List<Map<String, dynamic>>>{};
-      raw.forEach((k, v) {
-        if (k is String && v is List) {
-          final syls = <Map<String, dynamic>>[];
-          for (final item in v) {
-            if (item is Map) {
-              syls.add(item.cast<String, dynamic>());
-            }
-          }
-          if (syls.isNotEmpty) {
-            table[k.toLowerCase()] = syls;
-          }
-        }
-      });
+      final path = lexiconFile.path;
+      final table = await Isolate.run(() => _decodeLexiconFileSync(path));
+      if (table == null) return;
       _lexicon = table;
     } catch (e) {
       debugPrint('english pronunciation lexicon load failed: $e');
@@ -97,9 +110,102 @@ class EnglishTargetBuilder {
     final tokens = _splitWordTokens(text);
     if (tokens.isEmpty) return null;
 
-    final ukFull = _parseWordPhonetic(text, phoneticUk, accent: 'en-GB');
-    final usFull = _parseWordPhonetic(text, phoneticUs, accent: 'en-US');
+    final ukFull = _parseWordPhonetic(
+      text,
+      phoneticUk,
+      accent: 'en-GB',
+      expectedTokens: tokens.length,
+    );
+    final usFull = _parseWordPhonetic(
+      text,
+      phoneticUs,
+      accent: 'en-US',
+      expectedTokens: tokens.length,
+    );
     final wordsJson = <Map<String, dynamic>>[];
+
+    // 连字符复合词（无空白、如 `half-price`）常在词表中只有一条连续音标（`ˌhɑːfˈpraɪs`），
+    // 按分词长度匹配会整条丢弃并误落回美式词典；此处按整词单条音标保留。
+    if (!text.contains(RegExp(r'\s')) && tokens.length > 1) {
+      final ukSingle = _parseWordPhonetic(
+        text,
+        phoneticUk,
+        accent: 'en-GB',
+        expectedTokens: 1,
+      );
+      final usSingle = _parseWordPhonetic(
+        text,
+        phoneticUs,
+        accent: 'en-US',
+        expectedTokens: 1,
+      );
+      final ukSingleSyls = ukSingle.length == 1 ? ukSingle.single : null;
+      final usSingleSyls = usSingle.length == 1 ? usSingle.single : null;
+      final preferredHasPerToken = accent == 'en-GB'
+          ? ukFull.length == tokens.length
+          : usFull.length == tokens.length;
+      final preferredHasSingle = accent == 'en-GB'
+          ? ukSingleSyls != null
+          : (usSingleSyls != null || ukSingleSyls != null);
+      if (!preferredHasPerToken && preferredHasSingle) {
+        final lexCombined = <Map<String, dynamic>>[];
+        var allFound = true;
+        for (final tok in tokens) {
+          final cleanKey = tok.text.toLowerCase().replaceAll(
+            RegExp(r"^'+|'+$"),
+            '',
+          );
+          final found = _lookupLexicon(cleanKey);
+          if (found == null || found.isEmpty) {
+            allFound = false;
+            break;
+          }
+          lexCombined.addAll(found);
+        }
+        final lexSyls = allFound && lexCombined.isNotEmpty ? lexCombined : null;
+
+        List<Map<String, dynamic>>? primary;
+        final alternatives = <List<Map<String, dynamic>>>[];
+        void addAlt(List<Map<String, dynamic>>? candidate) {
+          if (candidate == null || candidate.isEmpty) return;
+          if (primary == null) {
+            primary = candidate;
+            return;
+          }
+          final sig = _syllablesSignature(candidate);
+          if (sig == _syllablesSignature(primary!)) return;
+          if (alternatives.any((a) => _syllablesSignature(a) == sig)) return;
+          alternatives.add(candidate);
+        }
+
+        if (accent == 'en-GB') {
+          addAlt(ukSingleSyls);
+          addAlt(usSingleSyls);
+          addAlt(lexSyls);
+        } else {
+          addAlt(usSingleSyls);
+          addAlt(lexSyls);
+          addAlt(ukSingleSyls);
+        }
+
+        if (primary != null && primary!.isNotEmpty) {
+          return {
+            'format': 'pronunciada-target',
+            'version': 1,
+            'lang': 'en',
+            'text': text,
+            'words': [
+              {
+                'text': text,
+                'char_span': [0, text.length],
+                'syllables': primary,
+                if (alternatives.isNotEmpty) 'alternatives': alternatives,
+              },
+            ],
+          };
+        }
+      }
+    }
 
     for (var i = 0; i < tokens.length; i++) {
       final tok = tokens[i];
@@ -110,7 +216,7 @@ class EnglishTargetBuilder {
       final lexSyls = _lookupLexicon(cleanKey);
 
       final ukSyls = ukFull.length == tokens.length ? ukFull[i] : null;
-      final usSyls = usFull.length == tokens.length ? usFull[i] : lexSyls;
+      final explicitUsSyls = usFull.length == tokens.length ? usFull[i] : null;
 
       List<Map<String, dynamic>>? primary;
       final alternatives = <List<Map<String, dynamic>>>[];
@@ -130,11 +236,11 @@ class EnglishTargetBuilder {
 
       if (accent == 'en-GB') {
         addAlt(ukSyls);
+        addAlt(explicitUsSyls);
         addAlt(lexSyls);
-        addAlt(usSyls);
       } else {
+        addAlt(explicitUsSyls);
         addAlt(lexSyls);
-        addAlt(usSyls);
         addAlt(ukSyls);
       }
 
@@ -184,7 +290,7 @@ class EnglishTargetBuilder {
   List<Map<String, dynamic>>? _lookupLexicon(String tokenLower) {
     final lex = _lexicon;
     if (lex == null || tokenLower.isEmpty) return null;
-    final found = lex[tokenLower];
+    final found = lex[tokenLower] ?? lex[_foldAsciiKey(tokenLower)];
     if (found == null || found.isEmpty) return null;
     return _cloneAndSanitizeSyllables(found);
   }
@@ -193,6 +299,7 @@ class EnglishTargetBuilder {
     String spelling,
     String? rawPhonetic, {
     required String accent,
+    int? expectedTokens,
   }) {
     if (rawPhonetic == null || rawPhonetic.trim().isEmpty) return const [];
     final cleaned = rawPhonetic
@@ -204,6 +311,10 @@ class EnglishTargetBuilder {
     final normalized = (accent == 'en-GB' && normalizer != null)
         ? (normalizer(spelling, cleaned) ?? cleaned)
         : cleaned;
+    if (expectedTokens == 1) {
+      final syls = ipaToSyllables(normalized.replaceAll('-', ''));
+      return syls.isEmpty ? const [] : [syls];
+    }
     final parts = normalized
         .split(RegExp(r'[\s\-]+'))
         .where((s) => s.trim().isNotEmpty)
@@ -270,11 +381,48 @@ class EnglishTargetBuilder {
 typedef _TokenSpan = ({String text, int start, int end});
 
 List<_TokenSpan> _splitWordTokens(String text) {
-  final re = RegExp(r"[A-Za-z]+(?:'[A-Za-z]+)?");
+  final re = RegExp(r"[A-Za-z\u00C0-\u024F]+(?:'[A-Za-z\u00C0-\u024F]+)?");
   return [
     for (final m in re.allMatches(text))
       (text: m.group(0)!, start: m.start, end: m.end),
   ];
+}
+
+/// 将常见拉丁重音字母折叠为 ASCII，便于 `café` 等词在兜底词典中命中 `cafe`。
+String _foldAsciiKey(String tokenLower) {
+  const map = <String, String>{
+    'á': 'a',
+    'à': 'a',
+    'â': 'a',
+    'ä': 'a',
+    'ã': 'a',
+    'å': 'a',
+    'é': 'e',
+    'è': 'e',
+    'ê': 'e',
+    'ë': 'e',
+    'í': 'i',
+    'ì': 'i',
+    'î': 'i',
+    'ï': 'i',
+    'ó': 'o',
+    'ò': 'o',
+    'ô': 'o',
+    'ö': 'o',
+    'õ': 'o',
+    'ú': 'u',
+    'ù': 'u',
+    'û': 'u',
+    'ü': 'u',
+    'ç': 'c',
+    'ñ': 'n',
+  };
+  final buf = StringBuffer();
+  for (final rune in tokenLower.runes) {
+    final ch = String.fromCharCode(rune);
+    buf.write(map[ch] ?? ch);
+  }
+  return buf.toString();
 }
 
 // ---------------- ZIPA 符号表与 IPA → 音节转换 ----------------

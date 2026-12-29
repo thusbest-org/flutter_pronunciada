@@ -36,10 +36,10 @@ File _firstExisting(List<String> candidates) {
 
 void main() {
   final ortFw = File(
-    'macos/Frameworks/onnxruntime.xcframework/macos-arm64_x86_64/libonnxruntime.dylib',
+    'macos/flutter_pronunciada/Frameworks/onnxruntime.xcframework/macos-arm64_x86_64/libonnxruntime.dylib',
   );
   final dylib = _firstExisting([
-    'macos/Frameworks/PronunciadaCApi.xcframework/macos-arm64_x86_64/libpronunciada-c-api.dylib',
+    'macos/flutter_pronunciada/Frameworks/PronunciadaCApi.xcframework/macos-arm64_x86_64/libpronunciada-c-api.dylib',
     'build/pronunciada-macos/libpronunciada-c-api.dylib',
     '../mr_reader/build/pronunciada-macos/libpronunciada-c-api.dylib',
   ]);
@@ -107,6 +107,12 @@ void main() {
       expect(lenient.isOk, isTrue);
       expect(strict.isOk, isTrue);
       expect(lenient.score, greaterThanOrEqualTo(strict.score));
+      expect(lenient.syllables, isNotEmpty);
+      final groupedCount = lenient.syllables.fold<int>(
+        0,
+        (sum, s) => sum + s.phonemes.length,
+      );
+      expect(groupedCount, lenient.phonemes.length);
 
       final silence = await engine.score(
         samples: Float32List(16000),

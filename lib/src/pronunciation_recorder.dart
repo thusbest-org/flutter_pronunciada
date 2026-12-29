@@ -19,14 +19,144 @@ class PronunciationRecording {
   final Duration duration;
 }
 
+/// 自适应能量 VAD 单帧事件。
+enum AdaptiveVadEvent { none, speechStarted, speechEnded }
+
+/// 自适应环境底噪能量 VAD（纯 Dart，无平台依赖，可独立单测）。
+///
+/// 相比固定 RMS 阈值：
+/// - 起说前前 [calibrationMs] 对低能量环境帧校准底噪，高能量抢先开口不污染底噪；
+/// - 校准后以非对称 EMA 缓慢跟踪环境底噪（下降快、上升慢）；
+/// - 起说需连续达标 [onsetHoldMs] 以过滤瞬态敲击；
+/// - 停说需在至少说满 [minSpeechMs] 且静音达 [endSilenceMs] 后触发。
+class AdaptiveEnergyVad {
+  AdaptiveEnergyVad({
+    this.minOnsetRms = 0.018,
+    this.minContinueRms = 0.011,
+    this.onsetMultiplier = 2.2,
+    this.onsetMargin = 0.014,
+    this.continueMultiplier = 1.5,
+    this.continueMargin = 0.007,
+    this.minNoiseFloor = 0.003,
+    this.maxNoiseFloor = 0.055,
+    this.initialNoiseFloor = 0.008,
+    this.calibrationMs = 150,
+    this.calibrationSkipRms = 0.045,
+    this.onsetHoldMs = 80,
+    this.minSpeechMs = 180,
+    this.endSilenceMs = 900,
+  }) : _noiseFloorRms = initialNoiseFloor.clamp(minNoiseFloor, maxNoiseFloor);
+
+  final double minOnsetRms;
+  final double minContinueRms;
+  final double onsetMultiplier;
+  final double onsetMargin;
+  final double continueMultiplier;
+  final double continueMargin;
+  final double minNoiseFloor;
+  final double maxNoiseFloor;
+  final double initialNoiseFloor;
+  final int calibrationMs;
+  final double calibrationSkipRms;
+  final int onsetHoldMs;
+  final int minSpeechMs;
+  final int endSilenceMs;
+
+  double _noiseFloorRms;
+  int _calibrationElapsedMs = 0;
+  double _calibrationWeightedSum = 0.0;
+  int _calibrationWeightMs = 0;
+  bool _calibrated = false;
+
+  bool _speechStarted = false;
+  bool _lastFrameWasVoice = false;
+  int _consecutiveOnsetMs = 0;
+  int _speechElapsedMs = 0;
+  int _consecutiveSilenceMs = 0;
+
+  bool get speechStarted => _speechStarted;
+  double get noiseFloorRms => _noiseFloorRms;
+  bool get lastFrameWasVoice => _lastFrameWasVoice;
+
+  double get onsetThreshold => math.max(
+    minOnsetRms,
+    math.max(_noiseFloorRms * onsetMultiplier, _noiseFloorRms + onsetMargin),
+  );
+
+  double get continueThreshold => math.max(
+    minContinueRms,
+    math.max(
+      _noiseFloorRms * continueMultiplier,
+      _noiseFloorRms + continueMargin,
+    ),
+  );
+
+  AdaptiveVadEvent processFrame({required double rms, required int frameMs}) {
+    final dt = math.max(0, frameMs);
+    if (!_speechStarted) {
+      final thresholdBeforeUpdate = onsetThreshold;
+      if (!_calibrated) {
+        _calibrationElapsedMs += dt;
+        if (rms < calibrationSkipRms) {
+          _calibrationWeightedSum += rms * dt;
+          _calibrationWeightMs += dt;
+          if (_calibrationWeightMs > 0) {
+            _noiseFloorRms = (_calibrationWeightedSum / _calibrationWeightMs)
+                .clamp(minNoiseFloor, maxNoiseFloor);
+          }
+        }
+        if (_calibrationElapsedMs >= calibrationMs) {
+          _calibrated = true;
+        }
+      } else if (rms < thresholdBeforeUpdate) {
+        final alpha = rms < _noiseFloorRms ? 0.15 : 0.05;
+        _noiseFloorRms = (_noiseFloorRms * (1 - alpha) + rms * alpha).clamp(
+          minNoiseFloor,
+          maxNoiseFloor,
+        );
+      }
+
+      if (rms >= onsetThreshold) {
+        _lastFrameWasVoice = true;
+        _consecutiveOnsetMs += dt;
+        if (_consecutiveOnsetMs >= onsetHoldMs) {
+          _speechStarted = true;
+          _speechElapsedMs = _consecutiveOnsetMs;
+          _consecutiveSilenceMs = 0;
+          return AdaptiveVadEvent.speechStarted;
+        }
+      } else {
+        _lastFrameWasVoice = false;
+        _consecutiveOnsetMs = 0;
+      }
+      return AdaptiveVadEvent.none;
+    }
+
+    _speechElapsedMs += dt;
+    if (rms >= continueThreshold) {
+      _lastFrameWasVoice = true;
+      _consecutiveSilenceMs = 0;
+    } else {
+      _lastFrameWasVoice = false;
+      _consecutiveSilenceMs += dt;
+      if (_speechElapsedMs >= minSpeechMs &&
+          _consecutiveSilenceMs >= endSilenceMs) {
+        return AdaptiveVadEvent.speechEnded;
+      }
+    }
+    return AdaptiveVadEvent.none;
+  }
+}
+
 /// 单词发音采集与轻量 VAD 抽象接口（测试可注入 fake）。
 abstract class PronunciationRecorder {
   Future<bool> requestPermission();
 
   Future<PronunciationRecording> recordWord({
-    Duration speechStartTimeout = const Duration(seconds: 4),
-    Duration endSilenceDuration = const Duration(milliseconds: 850),
-    Duration maxDuration = const Duration(seconds: 5),
+    Duration? speechStartTimeout = const Duration(seconds: 5),
+    Duration endSilenceDuration = const Duration(milliseconds: 900),
+    Duration maxSpeechDuration = const Duration(seconds: 5),
+    Duration maxDuration = const Duration(seconds: 14),
     void Function(double amplitude)? onAmplitude,
     VoidCallback? onSpeechDetected,
   });
@@ -40,14 +170,14 @@ abstract class PronunciationRecorder {
   Future<void> dispose();
 }
 
-/// 生产实现：复用 `record` 插件 16 kHz 单声道 PCM16 流式采集 + 轻量能量 VAD。
+/// 生产实现：复用 `record` 插件 16 kHz 单声道 PCM16 流式采集 + 自适应能量 VAD。
 class RecordPronunciationRecorder implements PronunciationRecorder {
   RecordPronunciationRecorder({
     this.sampleRate = 16000,
-    this.speechOnsetRms = 0.035,
-    this.speechContinueRms = 0.022,
-    this.onsetHoldMs = 100,
-    this.trimPadMs = 150,
+    this.speechOnsetRms = 0.018,
+    this.speechContinueRms = 0.011,
+    this.onsetHoldMs = 80,
+    this.trimPadMs = 220,
     RecordConfig? recordConfig,
   }) : _recordConfig = recordConfig ?? defaultRecordConfig;
 
@@ -94,9 +224,10 @@ class RecordPronunciationRecorder implements PronunciationRecorder {
 
   @override
   Future<PronunciationRecording> recordWord({
-    Duration speechStartTimeout = const Duration(seconds: 4),
-    Duration endSilenceDuration = const Duration(milliseconds: 850),
-    Duration maxDuration = const Duration(seconds: 5),
+    Duration? speechStartTimeout = const Duration(seconds: 5),
+    Duration endSilenceDuration = const Duration(milliseconds: 900),
+    Duration maxSpeechDuration = const Duration(seconds: 5),
+    Duration maxDuration = const Duration(seconds: 14),
     void Function(double amplitude)? onAmplitude,
     VoidCallback? onSpeechDetected,
   }) async {
@@ -112,22 +243,27 @@ class RecordPronunciationRecorder implements PronunciationRecorder {
     final token = ++_sessionToken;
     final completer = Completer<PronunciationRecording>();
     final samples = <int>[];
+    final vad = AdaptiveEnergyVad(
+      minOnsetRms: speechOnsetRms,
+      minContinueRms: speechContinueRms,
+      onsetHoldMs: onsetHoldMs,
+      endSilenceMs: endSilenceDuration.inMilliseconds,
+    );
     var carry = -1;
     var speechStarted = false;
     var firstSpeechSample = 0;
     var lastSpeechSample = 0;
-    var consecutiveOnsetMs = 0;
-    var consecutiveSilenceMs = 0;
+    var trackingOnset = false;
     var finished = false;
     StreamSubscription<Uint8List>? sub;
-    Timer? maxTimer;
     Timer? startTimer;
+    Timer? speechMaxTimer;
 
     Future<void> finish({required bool cancelled}) async {
       if (finished) return;
       finished = true;
-      maxTimer?.cancel();
       startTimer?.cancel();
+      speechMaxTimer?.cancel();
       final s = sub;
       sub = null;
       await s?.cancel();
@@ -180,14 +316,14 @@ class RecordPronunciationRecorder implements PronunciationRecorder {
         return await completer.future;
       }
 
-      startTimer = Timer(speechStartTimeout, () {
-        if (!speechStarted) {
-          unawaited(finish(cancelled: false));
-        }
-      });
-      maxTimer = Timer(maxDuration, () {
-        unawaited(finish(cancelled: false));
-      });
+      // VAD 检测到真正开口前不启动说话时长计时，仅按需触发静音提醒间隔。
+      if (speechStartTimeout != null) {
+        startTimer = Timer(speechStartTimeout, () {
+          if (!speechStarted) {
+            unawaited(finish(cancelled: false));
+          }
+        });
+      }
 
       sub = stream.listen(
         (bytes) {
@@ -210,32 +346,38 @@ class RecordPronunciationRecorder implements PronunciationRecorder {
           if (chunkCount == 0) return;
 
           final rms = math.sqrt(chunkSumSq / chunkCount);
-          final chunkMs = (chunkCount * 1000) / sampleRate;
+          final chunkMs = ((chunkCount * 1000) / sampleRate).round();
           onAmplitude?.call((rms / 0.25).clamp(0.0, 1.0));
 
+          final event = vad.processFrame(rms: rms, frameMs: chunkMs);
           if (!speechStarted) {
-            if (rms >= speechOnsetRms) {
-              if (consecutiveOnsetMs == 0) firstSpeechSample = chunkStart;
-              consecutiveOnsetMs += chunkMs.round();
-              lastSpeechSample = samples.length;
-              if (consecutiveOnsetMs >= onsetHoldMs) {
-                speechStarted = true;
-                startTimer?.cancel();
-                consecutiveSilenceMs = 0;
-                onSpeechDetected?.call();
+            if (vad.lastFrameWasVoice) {
+              if (!trackingOnset) {
+                trackingOnset = true;
+                firstSpeechSample = chunkStart;
               }
+              lastSpeechSample = samples.length;
             } else {
-              consecutiveOnsetMs = 0;
+              trackingOnset = false;
+            }
+            if (event == AdaptiveVadEvent.speechStarted) {
+              speechStarted = true;
+              startTimer?.cancel();
+              speechMaxTimer?.cancel();
+              final effectiveMaxSpeech = maxSpeechDuration <= maxDuration
+                  ? maxSpeechDuration
+                  : maxDuration;
+              speechMaxTimer = Timer(effectiveMaxSpeech, () {
+                unawaited(finish(cancelled: false));
+              });
+              onSpeechDetected?.call();
             }
           } else {
-            if (rms >= speechContinueRms) {
-              consecutiveSilenceMs = 0;
+            if (vad.lastFrameWasVoice) {
               lastSpeechSample = samples.length;
-            } else {
-              consecutiveSilenceMs += chunkMs.round();
-              if (consecutiveSilenceMs >= endSilenceDuration.inMilliseconds) {
-                unawaited(finish(cancelled: false));
-              }
+            }
+            if (event == AdaptiveVadEvent.speechEnded) {
+              unawaited(finish(cancelled: false));
             }
           }
         },

@@ -103,6 +103,7 @@ class PronunciationModelManager extends ChangeNotifier {
   int _localBytes = 0;
   String _currentStepLabel = '';
   String? _errorMessage;
+  Future<void>? _refreshing;
   Future<bool>? _inflight;
   bool _disposed = false;
 
@@ -137,8 +138,20 @@ class PronunciationModelManager extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  /// 检查本地文件完整性并更新状态。
-  Future<void> refreshStatus() async {
+  /// 检查本地文件完整性并更新状态（并发调用自动合并）。
+  Future<void> refreshStatus() {
+    if (_status == PronunciationModelStatus.downloading) return Future.value();
+    final running = _refreshing;
+    if (running != null) return running;
+    final future = _doRefreshStatus();
+    _refreshing = future;
+    future.whenComplete(() {
+      if (identical(_refreshing, future)) _refreshing = null;
+    });
+    return future;
+  }
+
+  Future<void> _doRefreshStatus() async {
     if (_status == PronunciationModelStatus.downloading) return;
     try {
       final dir = modelDir;

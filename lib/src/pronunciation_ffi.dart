@@ -339,7 +339,7 @@ class FfiPronunciationEngine implements PronunciationEngine {
     required String targetJson,
     required String modelPath,
     required String bundlePath,
-    double strictness = 0.5,
+    double strictness = 0.65,
   }) async {
     if (_disposed) {
       return PronunciationScoreResult.failure('engine disposed');
@@ -517,7 +517,7 @@ void _workerMain((SendPort reply, String? libraryPath, int numThreads) init) {
       final samples = raw['samples'] as Float32List;
       final sampleRate = (raw['sampleRate'] as num).toInt();
       final targetJson = raw['targetJson'] as String;
-      final strictness = (raw['strictness'] as num?)?.toDouble() ?? 0.5;
+      final strictness = (raw['strictness'] as num?)?.toDouble() ?? 0.65;
 
       final samplesPtr = samples.isEmpty
           ? Pointer<Float>.fromAddress(0)
@@ -559,6 +559,7 @@ void _workerMain((SendPort reply, String? libraryPath, int numThreads) init) {
         double presentProb = r.completeness;
         var omitted = r.numWords <= 0;
         final phonemes = <Map<String, Object?>>[];
+        final syllables = <Map<String, Object?>>[];
 
         if (errStr.isEmpty && r.numWords > 0 && r.words != nullptr) {
           if (r.numWords == 1) {
@@ -596,6 +597,41 @@ void _workerMain((SendPort reply, String? libraryPath, int numThreads) init) {
               });
             }
           }
+
+          if (r.numSyllables > 0 && r.syllables != nullptr && phonemes.isNotEmpty) {
+            for (var i = 0; i < r.numSyllables; i++) {
+              final sy = r.syllables[i];
+              final startIdx = sy.firstSound.clamp(0, phonemes.length).toInt();
+              final endIdx = (sy.firstSound + math.max<int>(0, sy.numSounds))
+                  .clamp(startIdx, phonemes.length)
+                  .toInt();
+              if (endIdx <= startIdx) continue;
+              final slice = phonemes.sublist(startIdx, endIdx);
+              final rawProb = sy.prob;
+              final double sylProb;
+              if (rawProb.isFinite && rawProb >= 0.0) {
+                sylProb = rawProb.clamp(0.0, 1.0);
+              } else {
+                var sum = 0.0;
+                var cnt = 0;
+                for (final p in slice) {
+                  final ipa = (p['ipa'] as String?) ?? '';
+                  if (ipa.isEmpty) continue;
+                  final v = (p['prob'] as num?)?.toDouble() ?? 0.0;
+                  sum += v.isFinite ? v.clamp(0.0, 1.0) : 0.0;
+                  cnt++;
+                }
+                sylProb = cnt > 0 ? (sum / cnt).clamp(0.0, 1.0) : 0.0;
+              }
+              syllables.add({
+                'text': sy.text == nullptr ? '' : sy.text.toDartString(),
+                'prob': sylProb,
+                'startSec': sy.start,
+                'endSec': sy.end,
+                'phonemes': slice,
+              });
+            }
+          }
         }
 
         final parsed = PronunciationScoreResult.fromCResult(
@@ -605,6 +641,7 @@ void _workerMain((SendPort reply, String? libraryPath, int numThreads) init) {
           presentProb: presentProb,
           omitted: omitted,
           phonemes: [for (final p in phonemes) PhonemeScore.fromMap(p)],
+          syllables: [for (final s in syllables) SyllableScore.fromMap(s)],
           error: errStr.isEmpty ? null : errStr,
           wordCount: r.numWords,
         );
@@ -619,6 +656,7 @@ void _workerMain((SendPort reply, String? libraryPath, int numThreads) init) {
             'omitted': parsed.omitted,
             'error': parsed.error,
             'phonemes': [for (final p in parsed.phonemes) p.toMap()],
+            'syllables': [for (final s in parsed.syllables) s.toMap()],
           });
         }
       } finally {

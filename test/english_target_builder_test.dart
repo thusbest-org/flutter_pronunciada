@@ -124,5 +124,141 @@ void main() {
       expect(w0['uncertain'], isNull);
       expect((w0['syllables'] as List).length, 2);
     });
+
+    test(
+      'en-GB honors explicit phoneticUs before falling back to US lexicon',
+      () {
+        final builder = EnglishTargetBuilder()
+          ..loadFromMap({
+            'cafe': [
+              {
+                'phones': [
+                  {'ipa': 'k'},
+                  {'ipa': 'ə', 'nucleus': true},
+                ],
+              },
+              {
+                'stress': 1,
+                'phones': [
+                  {'ipa': 'f'},
+                  {'ipa': 'eɪ', 'nucleus': true},
+                ],
+              },
+            ],
+          });
+        final target = builder.buildTarget(
+          'cafe',
+          phoneticUk: null,
+          phoneticUs: 'kɑːˈfeɪ',
+          accent: 'en-GB',
+        )!;
+        final w0 = (target['words'] as List).single as Map<String, dynamic>;
+        final syls = (w0['syllables'] as List).cast<Map<String, dynamic>>();
+        expect(syls.length, 2);
+        final firstPhones = (syls[0]['phones'] as List)
+            .map((p) => p['ipa'])
+            .toList();
+        expect(firstPhones, ['k', 'ɑ']);
+        expect(w0['alternatives'], isNotEmpty);
+      },
+    );
+
+    test(
+      'en-GB keeps single-word phoneticUk containing spaces or hyphens',
+      () {
+        final builder = EnglishTargetBuilder()
+          ..loadFromMap({
+            'cafe': [
+              {
+                'phones': [
+                  {'ipa': 'k'},
+                  {'ipa': 'ə', 'nucleus': true},
+                ],
+              },
+              {
+                'stress': 1,
+                'phones': [
+                  {'ipa': 'f'},
+                  {'ipa': 'eɪ', 'nucleus': true},
+                ],
+              },
+            ],
+          });
+        final target = builder.buildTarget(
+          'cafe',
+          phoneticUk: 'kɑː ˈfeɪ',
+          accent: 'en-GB',
+        )!;
+        final w0 = (target['words'] as List).single as Map<String, dynamic>;
+        final firstPhones =
+            ((w0['syllables'] as List).first['phones'] as List)
+                .map((p) => p['ipa'])
+                .toList();
+        expect(firstPhones, ['k', 'ɑ']);
+      },
+    );
+
+    test('en-GB preserves unbroken phoneticUk for hyphenated words', () {
+      final builder = EnglishTargetBuilder()
+        ..loadFromMap({
+          'half': [
+            {
+              'stress': 1,
+              'phones': [
+                {'ipa': 'h'},
+                {'ipa': 'æ', 'nucleus': true},
+                {'ipa': 'f'},
+              ],
+            },
+          ],
+          'price': [
+            {
+              'stress': 1,
+              'phones': [
+                {'ipa': 'p'},
+                {'ipa': 'ɹ'},
+                {'ipa': 'aɪ', 'nucleus': true},
+                {'ipa': 's'},
+              ],
+            },
+          ],
+        });
+      final target = builder.buildTarget(
+        'half-price',
+        phoneticUk: 'ˌhɑːfˈpraɪs',
+        accent: 'en-GB',
+      )!;
+      final w0 = (target['words'] as List).single as Map<String, dynamic>;
+      expect(w0['text'], 'half-price');
+      expect(w0['char_span'], [0, 'half-price'.length]);
+      final phones = (w0['syllables'] as List)
+          .expand((s) => (s['phones'] as List).cast<Map<String, dynamic>>())
+          .map((p) => p['ipa'])
+          .toList();
+      expect(phones, contains('ɑ'));
+      expect(phones, isNot(contains('æ')));
+    });
+
+    test('keeps accented Latin word token intact for café', () {
+      final builder = EnglishTargetBuilder();
+      final target = builder.buildTarget(
+        'café',
+        phoneticUk: 'ˈkæfeɪ',
+        accent: 'en-GB',
+      )!;
+      final w0 = (target['words'] as List).single as Map<String, dynamic>;
+      expect(w0['text'], 'café');
+      expect(w0['char_span'], [0, 4]);
+      final syls = (w0['syllables'] as List).cast<Map<String, dynamic>>();
+      expect(syls.length, 2);
+      expect(
+        (syls[0]['phones'] as List).map((p) => p['ipa']).toList(),
+        ['k', 'æ'],
+      );
+      expect(
+        (syls[1]['phones'] as List).map((p) => p['ipa']).toList(),
+        ['f', 'eɪ'],
+      );
+    });
   });
 }

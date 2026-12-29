@@ -19,8 +19,8 @@ This plugin's version **mirrors the upstream `moglearn/pronunciada` release vers
 | Platform | Target / Architectures | Min OS | Prebuilt Artifact (tracked in git) |
 | --- | --- | --- | --- |
 | **Android** | `arm64-v8a` (64-bit only; no 32-bit `armeabi-v7a`) | API 24 | `android/src/main/jniLibs/arm64-v8a/{libpronunciada-c-api.so,libonnxruntime.so}` |
-| **iOS** | `ios-arm64` device + `ios-arm64_x86_64-simulator` | iOS 15.0 | `ios/Frameworks/{PronunciadaCApi.xcframework,onnxruntime.xcframework}` |
-| **macOS** | universal2 (`arm64` + `x86_64`) | macOS 12.0 | `macos/Frameworks/{PronunciadaCApi.xcframework,onnxruntime.xcframework}` |
+| **iOS** | `ios-arm64` device + `ios-arm64_x86_64-simulator` | iOS 15.0 | `ios/flutter_pronunciada/Frameworks/{PronunciadaCApi.xcframework,onnxruntime.xcframework}` |
+| **macOS** | universal2 (`arm64` + `x86_64`) | macOS 12.0 | `macos/flutter_pronunciada/Frameworks/{PronunciadaCApi.xcframework,onnxruntime.xcframework}` |
 
 ## Features
 
@@ -120,10 +120,10 @@ All build scripts download and compile from the official **`moglearn/pronunciada
 # Android arm64-v8a (.so -> android/src/main/jniLibs/arm64-v8a/)
 ./tool/build_pronunciada_native.sh --target android-arm64
 
-# iOS device + simulator (.xcframework -> ios/Frameworks/)
+# iOS device + simulator (.xcframework -> ios/flutter_pronunciada/Frameworks/)
 ./tool/build_pronunciada_native.sh --target ios
 
-# macOS universal2 (.xcframework -> macos/Frameworks/)
+# macOS universal2 (.xcframework -> macos/flutter_pronunciada/Frameworks/)
 ./tool/build_pronunciada_native.sh --target macos
 
 # Build all targets

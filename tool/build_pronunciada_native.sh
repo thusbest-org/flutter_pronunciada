@@ -10,9 +10,9 @@
 # 产物:
 #   android-arm64 -> android/src/main/jniLibs/arm64-v8a/
 #                    (libpronunciada-c-api.so + libonnxruntime.so)
-#   ios           -> ios/Frameworks/
+#   ios           -> ios/flutter_pronunciada/Frameworks/
 #                    (PronunciadaCApi.xcframework + onnxruntime.xcframework)
-#   macos         -> macos/Frameworks/
+#   macos         -> macos/flutter_pronunciada/Frameworks/
 #                    (PronunciadaCApi.xcframework + onnxruntime.xcframework)
 #                    + build/pronunciada-macos/ (host dylibs for quick CLI/test use)
 set -euo pipefail
@@ -322,7 +322,7 @@ build_ios() {
   ort_xcfw="$(find "$ort_base" -maxdepth 3 -type d -name "onnxruntime.xcframework" | head -n 1)"
   [ -n "$ort_xcfw" ] || die "未在 ${ort_base} 中找到 onnxruntime.xcframework"
 
-  local out_dir="${REPO_DIR}/ios/Frameworks"
+  local out_dir="${REPO_DIR}/ios/flutter_pronunciada/Frameworks"
   rm -rf "${out_dir}/onnxruntime.xcframework" "${out_dir}/PronunciadaCApi.xcframework"
   mkdir -p "$out_dir"
   cp -R "$ort_xcfw" "${out_dir}/onnxruntime.xcframework"
@@ -340,7 +340,7 @@ build_ios() {
   build_ios_slice "iphoneos" "arm64" "$dev_ort_fw" "iPhoneOS" "${fw_stage}/device/PronunciadaCApi.framework"
   build_ios_slice "iphonesimulator" "arm64;x86_64" "$sim_ort_fw" "iPhoneSimulator" "${fw_stage}/simulator/PronunciadaCApi.framework"
 
-  log "生成 ios/Frameworks/PronunciadaCApi.xcframework ..."
+  log "生成 ios/flutter_pronunciada/Frameworks/PronunciadaCApi.xcframework ..."
   xcodebuild -create-xcframework \
     -framework "${fw_stage}/device/PronunciadaCApi.framework" \
     -framework "${fw_stage}/simulator/PronunciadaCApi.framework" \
@@ -428,7 +428,7 @@ build_macos() {
 
   # 封装为扁平动态库 XCFramework（无 Versions/A / Current 符号链接，避免 dart pub publish 解引用膨胀 3 倍）
   local stage_dir="${REPO_DIR}/build/pronunciada-macos-xcfw-stage"
-  local out_dir="${REPO_DIR}/macos/Frameworks"
+  local out_dir="${REPO_DIR}/macos/flutter_pronunciada/Frameworks"
   rm -rf "$stage_dir" "${out_dir}/onnxruntime.xcframework" "${out_dir}/PronunciadaCApi.xcframework"
   mkdir -p "${stage_dir}/headers" "$out_dir"
 
