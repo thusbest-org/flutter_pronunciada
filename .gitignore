@@ -1,0 +1,16 @@
+.dart_tool/
+.pub-cache/
+.pub/
+build/
+.cache/
+dist/
+coverage/
+.DS_Store
+*.log
+*.iml
+.idea/
+.vscode/
+pubspec.lock
+
+# Note: android/src/main/jniLibs/arm64-v8a/*.so are intentionally tracked in git
+# so consuming Flutter apps automatically package the prebuilt native libraries.
