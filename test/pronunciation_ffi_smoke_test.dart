@@ -36,10 +36,10 @@ File _firstExisting(List<String> candidates) {
 
 void main() {
   final ortFw = File(
-    'macos/Frameworks/onnxruntime.xcframework/macos-arm64_x86_64/onnxruntime.framework/Versions/A/onnxruntime',
+    'macos/Frameworks/onnxruntime.xcframework/macos-arm64_x86_64/libonnxruntime.dylib',
   );
   final dylib = _firstExisting([
-    'macos/Frameworks/PronunciadaCApi.xcframework/macos-arm64_x86_64/PronunciadaCApi.framework/PronunciadaCApi',
+    'macos/Frameworks/PronunciadaCApi.xcframework/macos-arm64_x86_64/libpronunciada-c-api.dylib',
     'build/pronunciada-macos/libpronunciada-c-api.dylib',
     '../mr_reader/build/pronunciada-macos/libpronunciada-c-api.dylib',
   ]);

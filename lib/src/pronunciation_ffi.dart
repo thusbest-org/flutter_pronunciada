@@ -216,9 +216,9 @@ class _NativeBindings {
     }
     if (Platform.isMacOS) {
       try {
-        return DynamicLibrary.open('PronunciadaCApi.framework/PronunciadaCApi');
-      } catch (_) {
         return DynamicLibrary.open('libpronunciada-c-api.dylib');
+      } catch (_) {
+        return DynamicLibrary.open('PronunciadaCApi.framework/PronunciadaCApi');
       }
     }
     if (Platform.isIOS) {

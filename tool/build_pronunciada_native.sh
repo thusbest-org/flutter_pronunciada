@@ -426,51 +426,43 @@ build_macos() {
   cp -a "${ort_root}/lib/"libonnxruntime*.dylib "${flat_dir}/"
   install_name_tool -add_rpath "@loader_path" "${flat_dir}/libpronunciada-c-api.dylib" 2>/dev/null || true
 
-  # 封装为标准 macOS Framework + XCFramework（供 CocoaPods vendored_frameworks）
-  local fw_stage="${REPO_DIR}/build/pronunciada-macos-frameworks"
+  # 封装为扁平动态库 XCFramework（无 Versions/A / Current 符号链接，避免 dart pub publish 解引用膨胀 3 倍）
+  local stage_dir="${REPO_DIR}/build/pronunciada-macos-xcfw-stage"
   local out_dir="${REPO_DIR}/macos/Frameworks"
-  rm -rf "$fw_stage" "${out_dir}/onnxruntime.xcframework" "${out_dir}/PronunciadaCApi.xcframework"
-  mkdir -p "$fw_stage" "$out_dir"
+  rm -rf "$stage_dir" "${out_dir}/onnxruntime.xcframework" "${out_dir}/PronunciadaCApi.xcframework"
+  mkdir -p "${stage_dir}/headers" "$out_dir"
 
-  make_macos_framework \
-    "$ort_dylib" \
-    "onnxruntime" \
-    "com.microsoft.onnxruntime" \
-    "${ort_root}/include" \
-    "${fw_stage}/onnxruntime.framework"
-  install_name_tool -id "@rpath/onnxruntime.framework/Versions/A/onnxruntime" \
-    "${fw_stage}/onnxruntime.framework/Versions/A/onnxruntime"
-  codesign --force --sign - "${fw_stage}/onnxruntime.framework"
+  cp -f "$ort_dylib" "${stage_dir}/libonnxruntime.dylib"
+  install_name_tool -id "@rpath/libonnxruntime.dylib" "${stage_dir}/libonnxruntime.dylib"
+  codesign --force --sign - "${stage_dir}/libonnxruntime.dylib"
 
-  make_macos_framework \
-    "$c_api_dylib" \
-    "PronunciadaCApi" \
-    "com.pronunciada.PronunciadaCApi" \
-    "${SRC_DIR}/cpp/pronunciada/c-api/c-api.h" \
-    "${fw_stage}/PronunciadaCApi.framework"
-  local c_bin="${fw_stage}/PronunciadaCApi.framework/Versions/A/PronunciadaCApi"
-  install_name_tool -id "@rpath/PronunciadaCApi.framework/Versions/A/PronunciadaCApi" "$c_bin"
+  cp -f "$c_api_dylib" "${stage_dir}/libpronunciada-c-api.dylib"
+  cp -f "${SRC_DIR}/cpp/pronunciada/c-api/c-api.h" "${stage_dir}/headers/c-api.h"
+  local c_bin="${stage_dir}/libpronunciada-c-api.dylib"
+  install_name_tool -id "@rpath/libpronunciada-c-api.dylib" "$c_bin"
   local old_ort
   old_ort="$(otool -L "$c_bin" | awk '/onnxruntime/ {print $1; exit}')"
-  if [ -n "$old_ort" ] && [ "$old_ort" != "@rpath/onnxruntime.framework/Versions/A/onnxruntime" ]; then
-    install_name_tool -change "$old_ort" "@rpath/onnxruntime.framework/Versions/A/onnxruntime" "$c_bin"
+  if [ -n "$old_ort" ] && [ "$old_ort" != "@rpath/libonnxruntime.dylib" ]; then
+    install_name_tool -change "$old_ort" "@rpath/libonnxruntime.dylib" "$c_bin"
   fi
   while read -r rpath; do
     [ -n "$rpath" ] && install_name_tool -delete_rpath "$rpath" "$c_bin" 2>/dev/null || true
   done < <(otool -l "$c_bin" | awk '/LC_RPATH/{flag=1; next} flag && /path /{print $2; flag=0}')
   strip -x "$c_bin"
-  codesign --force --sign - "${fw_stage}/PronunciadaCApi.framework"
+  codesign --force --sign - "$c_bin"
 
-  log "校验 macOS universal2 frameworks:"
-  lipo -info "${fw_stage}/onnxruntime.framework/Versions/A/onnxruntime"
+  log "校验 macOS universal2 dylibs:"
+  lipo -info "${stage_dir}/libonnxruntime.dylib"
   lipo -info "$c_bin"
   otool -L "$c_bin"
 
   xcodebuild -create-xcframework \
-    -framework "${fw_stage}/onnxruntime.framework" \
+    -library "${stage_dir}/libonnxruntime.dylib" \
+    -headers "${ort_root}/include" \
     -output "${out_dir}/onnxruntime.xcframework"
   xcodebuild -create-xcframework \
-    -framework "${fw_stage}/PronunciadaCApi.framework" \
+    -library "$c_bin" \
+    -headers "${stage_dir}/headers" \
     -output "${out_dir}/PronunciadaCApi.xcframework"
 
   log "macOS XCFrameworks 构建完成:"
