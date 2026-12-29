@@ -1,7 +1,7 @@
 name: flutter_pronunciada
-description: "On-device CPU English pronunciation assessment plugin for Flutter powered by moglearn/pronunciada."
-version: 0.1.0
-homepage: https://github.com/moglearn/pronunciada
+description: "On-device CPU English pronunciation assessment plugin for Flutter powered by moglearn/pronunciada (v2.0.0)."
+version: 2.0.0
+homepage: https://github.com/thusbest-org/flutter_pronunciada
 
 environment:
   sdk: ">=3.8.0 <4.0.0"
@@ -24,4 +24,8 @@ flutter:
   plugin:
     platforms:
       android:
+        ffiPlugin: true
+      ios:
+        ffiPlugin: true
+      macos:
         ffiPlugin: true

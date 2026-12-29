@@ -19,12 +19,39 @@ import os
 import re
 import subprocess
 import sys
+import tarfile
+import urllib.request
 from pathlib import Path
 
+PRONUNCIADA_VERSION = "2.0.0"
+PRONUNCIADA_TAG = f"v{PRONUNCIADA_VERSION}"
 REPO_DIR = Path(__file__).resolve().parents[1]
-DEFAULT_SRC = REPO_DIR / ".cache" / "pronunciada"
+DEFAULT_SRC = REPO_DIR / ".cache" / f"pronunciada-{PRONUNCIADA_VERSION}"
 DEFAULT_OUT = REPO_DIR / "dist" / "pronunciada-en"
 DEFAULT_VENV = REPO_DIR / ".cache" / "pronunciada-venv"
+
+
+def ensure_release_src(src_dir: Path) -> None:
+    if (src_dir / "pyproject.toml").is_file():
+        return
+    archive = REPO_DIR / ".cache" / f"pronunciada-{PRONUNCIADA_TAG}.tar.gz"
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    if not archive.is_file():
+        url = f"https://github.com/moglearn/pronunciada/archive/refs/tags/{PRONUNCIADA_TAG}.tar.gz"
+        print(f"[export] downloading official release {PRONUNCIADA_TAG}: {url}")
+        urllib.request.urlretrieve(url, str(archive) + ".part")
+        Path(str(archive) + ".part").replace(archive)
+    print(f"[export] extracting {archive} -> {src_dir}")
+    src_dir.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive, "r:gz") as tf:
+        prefix = tf.getnames()[0].split("/", 1)[0] + "/"
+        for member in tf.getmembers():
+            if not member.name.startswith(prefix):
+                continue
+            member.name = member.name[len(prefix):]
+            if not member.name:
+                continue
+            tf.extract(member, src_dir)
 
 
 def find_uv() -> str:
@@ -158,10 +185,7 @@ def main() -> None:
     parser.add_argument("--in-venv", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
-    if not args.src.is_dir():
-        raise SystemExit(
-            f"pronunciada source not found at {args.src} (run ./tool/build_pronunciada_native.sh first)"
-        )
+    ensure_release_src(args.src)
 
     if not args.in_venv:
         py = ensure_venv_python(args.src, args.venv)

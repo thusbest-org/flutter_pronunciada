@@ -11,7 +11,7 @@ import 'pronunciation_engine.dart';
 
 // ---------------- Pronunciada C API FFI 绑定 ----------------
 //
-// 严格对齐 cpp/pronunciada/c-api/c-api.h（commit 6825999bcb5e98ba801f8f95e4e052b99452a7f8）。
+// 严格对齐 moglearn/pronunciada 官方 release v2.0.0 的 cpp/pronunciada/c-api/c-api.h。
 
 final class _PronunciadaScorerConfig extends Struct {
   external Pointer<Utf8> model;
@@ -215,10 +215,18 @@ class _NativeBindings {
       return DynamicLibrary.open('libpronunciada-c-api.so');
     }
     if (Platform.isMacOS) {
-      return DynamicLibrary.open('libpronunciada-c-api.dylib');
+      try {
+        return DynamicLibrary.open('PronunciadaCApi.framework/PronunciadaCApi');
+      } catch (_) {
+        return DynamicLibrary.open('libpronunciada-c-api.dylib');
+      }
     }
     if (Platform.isIOS) {
-      return DynamicLibrary.process();
+      try {
+        return DynamicLibrary.open('PronunciadaCApi.framework/PronunciadaCApi');
+      } catch (_) {
+        return DynamicLibrary.process();
+      }
     }
     throw UnsupportedError('Pronunciada FFI 暂不支持当前平台: ${Platform.operatingSystem}');
   }

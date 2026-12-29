@@ -1,12 +1,29 @@
 # flutter_pronunciada
 
-Reusable Flutter FFI plugin for **on-device CPU English pronunciation scoring**, powered by [`moglearn/pronunciada`](https://github.com/moglearn/pronunciada) (pinned commit `6825999bcb5e98ba801f8f95e4e052b99452a7f8`).
+Reusable Flutter FFI plugin for **on-device CPU English pronunciation scoring**, wrapping the official release of [`moglearn/pronunciada`](https://github.com/moglearn/pronunciada).
+
+## Version & Upstream Alignment
+
+This plugin's version **mirrors the upstream `moglearn/pronunciada` release version**. All prebuilt native binaries are compiled directly from official upstream release tags (never from untagged `main` commits).
+
+| Component | Version | Source |
+| --- | --- | --- |
+| `flutter_pronunciada` | **`2.0.0`** | https://github.com/thusbest-org/flutter_pronunciada |
+| Upstream `moglearn/pronunciada` | **`v2.0.0`** | [Release `v2.0.0`](https://github.com/moglearn/pronunciada/releases/tag/v2.0.0) |
+| ONNX Runtime (prebuilt) | **`1.28.2`** | [csukuangfj/onnxruntime-libs `v1.28.2`](https://github.com/csukuangfj/onnxruntime-libs/releases/tag/v1.28.2) |
+
+## Platform Support Matrix
+
+| Platform | Target / Architectures | Min OS | Prebuilt Artifact (tracked in git) |
+| --- | --- | --- | --- |
+| **Android** | `arm64-v8a` (64-bit only; no 32-bit `armeabi-v7a`) | API 24 | `android/src/main/jniLibs/arm64-v8a/{libpronunciada-c-api.so,libonnxruntime.so}` |
+| **iOS** | `ios-arm64` device + `ios-arm64_x86_64-simulator` | iOS 15.0 | `ios/Frameworks/{PronunciadaCApi.xcframework,onnxruntime.xcframework}` |
+| **macOS** | universal2 (`arm64` + `x86_64`) | macOS 12.0 | `macos/Frameworks/{PronunciadaCApi.xcframework,onnxruntime.xcframework}` |
 
 ## Features
 
 - **100% On-device CPU inference** via `dart:ffi` on a single long-lived worker `Isolate` (zero UI jank, lazy-loaded, idle auto-unload).
-- **Prebuilt Android `arm64-v8a` native libs tracked in git** (`android/src/main/jniLibs/arm64-v8a/libonnxruntime.so` & `libpronunciada-c-api.so`). No 32-bit `armeabi-v7a` support.
-- **Models downloaded online (not bundled in APK)**:
+- **Models downloaded online (not bundled in app binary)**:
   - `pronunciada.onnx` (~29.4 MB)
   - `pronunciada-en.bin` (~13.6 MB)
   - `pronunciada-en-lexicon.json.gz` (~1.2 MB, 124k English words)
@@ -16,22 +33,22 @@ Reusable Flutter FFI plugin for **on-device CPU English pronunciation scoring**,
 
 ## Install
 
-Via local path:
-
-```yaml
-dependencies:
-  flutter_pronunciada:
-    path: ../flutter_pronunciada
-```
-
-Or via git once pushed to your remote:
+Via git:
 
 ```yaml
 dependencies:
   flutter_pronunciada:
     git:
-      url: <your-git-remote-url>
-      ref: main
+      url: https://github.com/thusbest-org/flutter_pronunciada.git
+      ref: v2.0.0
+```
+
+Or via local path:
+
+```yaml
+dependencies:
+  flutter_pronunciada:
+    path: ../flutter_pronunciada
 ```
 
 ## Quick Start
@@ -93,17 +110,23 @@ print('score=${result.score}, passed(85)=${result.passed(85)}');
 
 `strictness` changes every `prob` (sentence / word / sound) returned by `PronunciadaScore` without reloading or re-exporting any model files.
 
-## Rebuilding Native Libraries & Exporting Models
+## Rebuilding Native Binaries & Exporting Models
+
+All build scripts download and compile from the official **`moglearn/pronunciada` `v2.0.0`** release archive.
 
 ```bash
-# Build Android arm64-v8a .so directly into android/src/main/jniLibs/arm64-v8a/
+# Android arm64-v8a (.so -> android/src/main/jniLibs/arm64-v8a/)
 ./tool/build_pronunciada_native.sh --target android-arm64
 
-# Build macOS host .dylib for local FFI tests
+# iOS device + simulator (.xcframework -> ios/Frameworks/)
+./tool/build_pronunciada_native.sh --target ios
+
+# macOS universal2 (.xcframework -> macos/Frameworks/)
 ./tool/build_pronunciada_native.sh --target macos
+
+# Build all targets
+./tool/build_pronunciada_native.sh --target all
 
 # Export pronunciada.onnx, pronunciada-en.bin, and pronunciada-en-lexicon.json.gz
 python3 tool/export_pronunciada_en.py --out dist/pronunciada-en
 ```
-
-Future iOS (`xcframework`) and macOS (`.dylib`) plugin platforms can reuse the exact same Dart API and downloaded model files.

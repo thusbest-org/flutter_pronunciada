@@ -12,5 +12,8 @@ coverage/
 .vscode/
 pubspec.lock
 
-# Note: android/src/main/jniLibs/arm64-v8a/*.so are intentionally tracked in git
-# so consuming Flutter apps automatically package the prebuilt native libraries.
+# Note: prebuilt native binaries are intentionally tracked in git so consuming
+# Flutter apps automatically package them:
+#   - android/src/main/jniLibs/arm64-v8a/*.so
+#   - ios/Frameworks/*.xcframework
+#   - macos/Frameworks/*.xcframework

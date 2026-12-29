@@ -1,3 +1,4 @@
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -34,7 +35,11 @@ File _firstExisting(List<String> candidates) {
 }
 
 void main() {
+  final ortFw = File(
+    'macos/Frameworks/onnxruntime.xcframework/macos-arm64_x86_64/onnxruntime.framework/Versions/A/onnxruntime',
+  );
   final dylib = _firstExisting([
+    'macos/Frameworks/PronunciadaCApi.xcframework/macos-arm64_x86_64/PronunciadaCApi.framework/PronunciadaCApi',
     'build/pronunciada-macos/libpronunciada-c-api.dylib',
     '../mr_reader/build/pronunciada-macos/libpronunciada-c-api.dylib',
   ]);
@@ -65,6 +70,9 @@ void main() {
   test(
     'real macOS CPU FFI scoring honors strictness and distinguishes clean vs silence',
     () async {
+      if (ortFw.existsSync() && dylib.path.contains('xcframework')) {
+        DynamicLibrary.open(ortFw.absolute.path);
+      }
       final engine = FfiPronunciationEngine(
         libraryPath: dylib.absolute.path,
         numThreads: 4,
