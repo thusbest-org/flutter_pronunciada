@@ -1,0 +1,20 @@
+flutter_pronunciada
+Copyright 2026 thusbest-org
+
+This product includes or wraps the following third-party software:
+
+1. Pronunciada (v2.0.0)
+   https://github.com/moglearn/pronunciada
+   Licensed under the Apache License, Version 2.0.
+   Note: Externally downloaded English lexicon/model data may carry separate
+   open licenses (e.g., CMUdict BSD-2-Clause, CC BY 4.0 / CC BY-SA 4.0); see
+   upstream docs/LICENSING.md for details.
+
+2. ONNX Runtime (v1.28.2, prebuilt binaries via csukuangfj/onnxruntime-libs)
+   https://github.com/microsoft/onnxruntime
+   https://github.com/csukuangfj/onnxruntime-libs
+   Licensed under the MIT License.
+
+3. kaldi-native-fbank (v1.23.3, statically linked into PronunciadaCApi)
+   https://github.com/csukuangfj/kaldi-native-fbank
+   Licensed under the Apache License, Version 2.0.
