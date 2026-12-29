@@ -1,3 +1,8 @@
+## 2.0.0+1
+
+* Switched project license to **MIT + NO CLAUDE License (MITNC-1.0)** (`LicenseRef-MITNC-1.0`).
+* Updated `README.md` and iOS/macOS podspec license metadata accordingly.
+
 ## 2.0.0
 
 * Initial release aligned with upstream `moglearn/pronunciada` `v2.0.0` and ONNX Runtime `1.28.2`.

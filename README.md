@@ -10,7 +10,7 @@ This plugin's version **mirrors the upstream `moglearn/pronunciada` release vers
 
 | Component | Version | Source |
 | --- | --- | --- |
-| `flutter_pronunciada` | **`2.0.0`** | https://github.com/thusbest-org/flutter_pronunciada |
+| `flutter_pronunciada` | **`2.0.0+1`** | https://github.com/thusbest-org/flutter_pronunciada |
 | Upstream `moglearn/pronunciada` | **`v2.0.0`** | [Release `v2.0.0`](https://github.com/moglearn/pronunciada/releases/tag/v2.0.0) |
 | ONNX Runtime (prebuilt) | **`1.28.2`** | [csukuangfj/onnxruntime-libs `v1.28.2`](https://github.com/csukuangfj/onnxruntime-libs/releases/tag/v1.28.2) |
 
