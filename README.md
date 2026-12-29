@@ -2,6 +2,8 @@
 
 Reusable Flutter FFI plugin for **on-device CPU English pronunciation scoring**, wrapping the official release of [`moglearn/pronunciada`](https://github.com/moglearn/pronunciada).
 
+> **License**: This project is licensed under the **[MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/the-shop/mitnc/blob/main/versions/MITNC-1.0/LICENSE)** (`LicenseRef-MITNC-1.0`). See [License](#license) below.
+
 ## Version & Upstream Alignment
 
 This plugin's version **mirrors the upstream `moglearn/pronunciada` release version**. All prebuilt native binaries are compiled directly from official upstream release tags (never from untagged `main` commits).
@@ -130,3 +132,13 @@ All build scripts download and compile from the official **`moglearn/pronunciada
 # Export pronunciada.onnx, pronunciada-en.bin, and pronunciada-en-lexicon.json.gz
 python3 tool/export_pronunciada_en.py --out dist/pronunciada-en
 ```
+
+## License
+
+This project is licensed under the **[MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/the-shop/mitnc/blob/main/versions/MITNC-1.0/LICENSE)** (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`). See the [LICENSE](LICENSE) file for the full text.
+
+Third-party components bundled or wrapped by this plugin retain their respective licenses (see [NOTICE](NOTICE)):
+
+- **`moglearn/pronunciada` (`v2.0.0`)**: Apache License 2.0
+- **`ONNX Runtime` (`1.28.2`)**: MIT License
+- **`kaldi-native-fbank` (`v1.23.3`)**: Apache License 2.0
