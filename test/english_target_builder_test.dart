@@ -34,6 +34,49 @@ void main() {
       expect(rPhone, isNotEmpty);
       expect(rPhone['alts'], isNotNull);
     });
+
+    test('repair target keeps 2 syllables and display ipa with model-recognizable alts', () {
+      final syls = ipaToSyllables('rɪˈpeə');
+      expect(syls, hasLength(2));
+      final s2Phones =
+          (syls[1]['phones'] as List).cast<Map<String, dynamic>>();
+      expect(s2Phones.map((p) => p['ipa']), ['p', 'eə']);
+      expect(s2Phones.last['nucleus'], isTrue);
+      final alts = (s2Phones.last['alts'] as List).cast<List<Object?>>();
+      expect(alts.map((a) => a[0]).toList(), ['ɛə', 'ɛɹ']);
+      for (final alt in alts) {
+        expect((alt[1] as double), closeTo(-0.693147, 1e-5));
+      }
+    });
+
+    test('attaches equal-codepoint-length alts to centering/GOAT diphthongs', () {
+      for (final entry in {
+        'rɪˈpeə': ('eə', ['ɛə', 'ɛɹ']),
+        'peə': ('eə', ['ɛə', 'ɛɹ']),
+        'ˈvɛə': ('ɛə', ['eə', 'ɛɹ']),
+        'hɪə': ('ɪə', ['iə', 'ɪɹ']),
+        'tjʊə': ('ʊə', ['uə', 'ʊɹ']),
+        'ɡəʊ': ('əʊ', ['oʊ']),
+      }.entries) {
+        final syls = ipaToSyllables(entry.key);
+        final phones = syls
+            .expand((s) => (s['phones'] as List).cast<Map<String, dynamic>>())
+            .toList();
+        final targetPhone = phones.firstWhere(
+          (p) => p['ipa'] == entry.value.$1,
+          orElse: () =>
+              throw StateError('missing ${entry.value.$1} in ${entry.key}'),
+        );
+        final alts = (targetPhone['alts'] as List).cast<List<Object?>>();
+        expect(alts.map((a) => a[0]).toList(), entry.value.$2,
+            reason: 'ipa=${entry.key}');
+        for (final alt in alts) {
+          final code = alt[0] as String;
+          expect(code.runes.length, entry.value.$1.runes.length);
+          expect(alt[1], isNegative);
+        }
+      }
+    });
   });
 
   group('EnglishTargetBuilder', () {

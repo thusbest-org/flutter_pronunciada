@@ -483,6 +483,41 @@ const _englishDiphthongs = <String>{
   'eɪ', 'aɪ', 'ɔɪ', 'aʊ', 'əʊ', 'oʊ', 'ɪə', 'eə', 'ʊə', 'ɛə',
 };
 
+/// 常见双元音变体的 log prior（对齐 pronunciada 前端 P_COMMON = ln(0.5)）。
+const double _kDiphthongAltPrior = -0.6931471805599453;
+
+/// 英式双元音在英语评分模型中的常见等价变体（`alts`）。
+///
+/// Pronunciada 的英语校准包（`pronunciada-en.bin`）基于美式通用音素表（40 类）训练，
+/// 没有 `eə`/`ɛə`/`ɪə`/`ʊə`/`əʊ` 的独立音素原型，直接作为唯一目标音素时，
+/// 声学模型实际听到的 `ɛə`、`ɛɹ` 或单元音化读法会被判成低分（如 repair 尾音 /eə/ 只有 0.01–0.2）。
+///
+/// 保留卡片展示的标准英式 `ipa` 不变，仅通过 `alts` 声明等价读法：
+/// - 主音素为 2 个代码点的双元音，其备选也全部保持 **2 个代码点**（与主音素等长），
+///   避免不同长度的 wildcard chain 干扰对齐先验导致整词分异常下跌；
+/// - 不额外拆出独立 `ɹ` 音素槽，避免非卷舌读法多出一个低分韵尾音素胶囊。
+const _englishDiphthongAlts = <String, List<List<Object>>>{
+  'əʊ': [
+    ['oʊ', _kDiphthongAltPrior],
+  ],
+  'eə': [
+    ['ɛə', _kDiphthongAltPrior],
+    ['ɛɹ', _kDiphthongAltPrior],
+  ],
+  'ɛə': [
+    ['eə', _kDiphthongAltPrior],
+    ['ɛɹ', _kDiphthongAltPrior],
+  ],
+  'ɪə': [
+    ['iə', _kDiphthongAltPrior],
+    ['ɪɹ', _kDiphthongAltPrior],
+  ],
+  'ʊə': [
+    ['uə', _kDiphthongAltPrior],
+    ['ʊɹ', _kDiphthongAltPrior],
+  ],
+};
+
 const _englishAffricates = <String>{'tʃ', 'dʒ'};
 
 /// 校验单个音素字符串是否全部由合法 ZIPA 符号组成。
@@ -707,9 +742,10 @@ List<Map<String, dynamic>> ipaToSyllables(String rawIpa) {
         {
           'ipa': p.ipa,
           'nucleus': p.nucleus,
-          if (p.optional)
+          if (p.optional || _englishDiphthongAlts.containsKey(p.ipa))
             'alts': [
-              ['', -1.5],
+              if (p.optional) ['', -1.5],
+              ...?_englishDiphthongAlts[p.ipa],
             ],
         },
     ];
