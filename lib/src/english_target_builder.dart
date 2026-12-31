@@ -483,38 +483,52 @@ const _englishDiphthongs = <String>{
   'eɪ', 'aɪ', 'ɔɪ', 'aʊ', 'əʊ', 'oʊ', 'ɪə', 'eə', 'ʊə', 'ɛə',
 };
 
-/// 常见双元音变体的 log prior（对齐 pronunciada 前端 P_COMMON = ln(0.5)）。
-const double _kDiphthongAltPrior = -0.6931471805599453;
+/// 常见音素变体的 log prior（对齐 pronunciada 前端 P_COMMON = ln(0.5) / P_MED = ln(0.25)）。
+const double _kCommonPhoneAltPrior = -0.6931471805599453;
+const double _kMediumPhoneAltPrior = -1.3862943611198906;
 
-/// 英式双元音在英语评分模型中的常见等价变体（`alts`）。
+/// 英式元音在英语评分模型中的常见等价变体（`alts`）。
 ///
 /// Pronunciada 的英语校准包（`pronunciada-en.bin`）基于美式通用音素表（40 类）训练，
-/// 没有 `eə`/`ɛə`/`ɪə`/`ʊə`/`əʊ` 的独立音素原型，直接作为唯一目标音素时，
-/// 声学模型实际听到的 `ɛə`、`ɛɹ` 或单元音化读法会被判成低分（如 repair 尾音 /eə/ 只有 0.01–0.2）。
+/// 与标准英式 IPA 相比缺少以下独立原型：
+/// - 短元音 `e`（DRESS）：模型用 `ɛ`（`bed`/`pen` 用 `e` 打分仅 60 分左右）；
+/// - 短元音 `ɒ`（LOT）：模型用 `ɔ` / `ɑ`（`dog`/`shop` 用 `ɒ` 打分常低至 1–2 分）；
+/// - 短元音 `ʌ`（STRUT）：官方英语前端重写为 `ə`（`bus`/`cup` 用 `ʌ` 打分约 50 分）；
+/// - 集中双元音 `eə`/`ɛə`/`ɪə`/`ʊə` 与英式 `əʊ`：模型按 `ɛə`/`ɛɹ` 或 `oʊ` 等识别（如 repair）。
 ///
 /// 保留卡片展示的标准英式 `ipa` 不变，仅通过 `alts` 声明等价读法：
-/// - 主音素为 2 个代码点的双元音，其备选也全部保持 **2 个代码点**（与主音素等长），
-///   避免不同长度的 wildcard chain 干扰对齐先验导致整词分异常下跌；
+/// - 短元音的备选均为 **1 个代码点**；双元音主音素为 2 个代码点，其备选也全部为
+///   **2 个代码点**，与主音素等长，避免不同长度的 wildcard chain 干扰对齐先验导致整词分异常下跌；
 /// - 不额外拆出独立 `ɹ` 音素槽，避免非卷舌读法多出一个低分韵尾音素胶囊。
-const _englishDiphthongAlts = <String, List<List<Object>>>{
+const _englishPhoneAlts = <String, List<List<Object>>>{
+  'e': [
+    ['ɛ', _kCommonPhoneAltPrior],
+  ],
+  'ɒ': [
+    ['ɔ', _kCommonPhoneAltPrior],
+    ['ɑ', _kMediumPhoneAltPrior],
+  ],
+  'ʌ': [
+    ['ə', _kCommonPhoneAltPrior],
+  ],
   'əʊ': [
-    ['oʊ', _kDiphthongAltPrior],
+    ['oʊ', _kCommonPhoneAltPrior],
   ],
   'eə': [
-    ['ɛə', _kDiphthongAltPrior],
-    ['ɛɹ', _kDiphthongAltPrior],
+    ['ɛə', _kCommonPhoneAltPrior],
+    ['ɛɹ', _kCommonPhoneAltPrior],
   ],
   'ɛə': [
-    ['eə', _kDiphthongAltPrior],
-    ['ɛɹ', _kDiphthongAltPrior],
+    ['eə', _kCommonPhoneAltPrior],
+    ['ɛɹ', _kCommonPhoneAltPrior],
   ],
   'ɪə': [
-    ['iə', _kDiphthongAltPrior],
-    ['ɪɹ', _kDiphthongAltPrior],
+    ['iə', _kCommonPhoneAltPrior],
+    ['ɪɹ', _kCommonPhoneAltPrior],
   ],
   'ʊə': [
-    ['uə', _kDiphthongAltPrior],
-    ['ʊɹ', _kDiphthongAltPrior],
+    ['uə', _kCommonPhoneAltPrior],
+    ['ʊɹ', _kCommonPhoneAltPrior],
   ],
 };
 
@@ -742,10 +756,10 @@ List<Map<String, dynamic>> ipaToSyllables(String rawIpa) {
         {
           'ipa': p.ipa,
           'nucleus': p.nucleus,
-          if (p.optional || _englishDiphthongAlts.containsKey(p.ipa))
+          if (p.optional || _englishPhoneAlts.containsKey(p.ipa))
             'alts': [
               if (p.optional) ['', -1.5],
-              ...?_englishDiphthongAlts[p.ipa],
+              ...?_englishPhoneAlts[p.ipa],
             ],
         },
     ];

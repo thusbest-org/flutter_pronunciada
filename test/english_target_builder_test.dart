@@ -57,6 +57,9 @@ void main() {
         'hɪə': ('ɪə', ['iə', 'ɪɹ']),
         'tjʊə': ('ʊə', ['uə', 'ʊɹ']),
         'ɡəʊ': ('əʊ', ['oʊ']),
+        'bed': ('e', ['ɛ']),
+        'dɒg': ('ɒ', ['ɔ', 'ɑ']),
+        'bʌs': ('ʌ', ['ə']),
       }.entries) {
         final syls = ipaToSyllables(entry.key);
         final phones = syls
@@ -74,6 +77,27 @@ void main() {
           final code = alt[0] as String;
           expect(code.runes.length, entry.value.$1.runes.length);
           expect(alt[1], isNegative);
+        }
+      }
+    });
+    test('short vowel alts keep 1 codepoint matching the display ipa', () {
+      for (final entry in {
+        'ˈbɛd'.replaceAll('ɛ', 'e'): ('e', ['ɛ']),
+        'dɒɡ': ('ɒ', ['ɔ', 'ɑ']),
+        'kʌp': ('ʌ', ['ə']),
+      }.entries) {
+        final syls = ipaToSyllables(entry.key);
+        final phones = syls
+            .expand((s) => (s['phones'] as List).cast<Map<String, dynamic>>())
+            .toList();
+        final targetPhone = phones.firstWhere(
+          (p) => p['ipa'] == entry.value.$1,
+          orElse: () => throw StateError('missing ${entry.value.$1}'),
+        );
+        final alts = (targetPhone['alts'] as List).cast<List<Object?>>();
+        expect(alts.map((a) => a[0]).toList(), entry.value.$2);
+        for (final alt in alts) {
+          expect((alt[0] as String).runes.length, 1);
         }
       }
     });
